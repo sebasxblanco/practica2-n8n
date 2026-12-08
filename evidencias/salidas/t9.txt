@@ -1,0 +1,11 @@
+HTTP/1.1 201 Created
+Content-Security-Policy: sandbox allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-scripts allow-top-navigation-by-user-activation allow-top-navigation-to-custom-protocols
+Content-Type: application/json; charset=utf-8
+Content-Length: 111
+ETag: W/"6f-DYqhyUy3UrCc4USf0YjCQdx4Vkg"
+Vary: Accept-Encoding
+Date: Tue, 08 Dec 2026 17:09:24 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"ok":true,"id":"INC-20261208-180922-885","vence":"2026-12-08T22:09:22.777+01:00","responsable":"Ervin Howell"}

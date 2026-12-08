@@ -1,0 +1,56 @@
+=== Ciclo 1
+Ejecución 38 · 01-monitor-salud · modo trigger · success · 2026-11-28T14:00:16.750Z (UTC)
+
+servicio | estado | http_status | latencia_ms | error
+api-posts | OK | 200 | 69 | 
+api-chuck | OK | 200 | 213 | 
+api-lenta | DEGRADADO | 200 | 2313 | 
+api-503 | CAÍDO | 503 | 291 | HTTP 503 Service Unavailable
+api-404 | CAÍDO | 404 | 166 | HTTP 404 Not Found
+dominio-roto | CAÍDO |  | 2015 | getaddrinfo ENOTFOUND servicio-inexistente.ucjc-practica.invalid
+
+avisos_enviados: 4
+  api-503: avisado (Primera comprobación en CAÍDO)
+  api-404: avisado (Primera comprobación en CAÍDO)
+  dominio-roto: avisado (Primera comprobación en CAÍDO)
+  api-lenta: avisado (Primera comprobación en DEGRADADO)
+  api-posts: sin aviso (Primera comprobación en OK)
+  api-chuck: sin aviso (Primera comprobación en OK)
+
+=== Ciclo 2
+Ejecución 40 · 01-monitor-salud · modo trigger · success · 2026-11-28T14:05:16.746Z (UTC)
+
+servicio | estado | http_status | latencia_ms | error
+api-posts | OK | 200 | 46 | 
+api-chuck | OK | 200 | 191 | 
+api-lenta | DEGRADADO | 200 | 2289 | 
+api-503 | CAÍDO | 503 | 284 | HTTP 503 Service Unavailable
+api-404 | CAÍDO | 404 | 50 | HTTP 404 Not Found
+dominio-roto | CAÍDO |  | 2016 | getaddrinfo ENOTFOUND servicio-inexistente.ucjc-practica.invalid
+
+avisos_enviados: 0
+  api-posts: sin aviso (Sin cambios (OK))
+  api-chuck: sin aviso (Sin cambios (OK))
+  api-lenta: sin aviso (Sin cambios (DEGRADADO))
+  api-503: sin aviso (Sin cambios (CAÍDO))
+  api-404: sin aviso (Sin cambios (CAÍDO))
+  dominio-roto: sin aviso (Sin cambios (CAÍDO))
+
+=== Ciclo 3
+Ejecución 42 · 01-monitor-salud · modo trigger · success · 2026-11-28T14:10:16.748Z (UTC)
+
+servicio | estado | http_status | latencia_ms | error
+api-posts | OK | 200 | 46 | 
+api-chuck | OK | 200 | 219 | 
+api-lenta | DEGRADADO | 200 | 2291 | 
+api-503 | CAÍDO | 503 | 291 | HTTP 503 Service Unavailable
+api-404 | CAÍDO | 404 | 52 | HTTP 404 Not Found
+dominio-roto | CAÍDO |  | 2015 | getaddrinfo ENOTFOUND servicio-inexistente.ucjc-practica.invalid
+
+avisos_enviados: 0
+  api-posts: sin aviso (Sin cambios (OK))
+  api-chuck: sin aviso (Sin cambios (OK))
+  api-lenta: sin aviso (Sin cambios (DEGRADADO))
+  api-503: sin aviso (Sin cambios (CAÍDO))
+  api-404: sin aviso (Sin cambios (CAÍDO))
+  dominio-roto: sin aviso (Sin cambios (CAÍDO))

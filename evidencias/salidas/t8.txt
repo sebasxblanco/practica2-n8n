@@ -1,0 +1,11 @@
+HTTP/1.1 201 Created
+Content-Security-Policy: sandbox allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-scripts allow-top-navigation-by-user-activation allow-top-navigation-to-custom-protocols
+Content-Type: application/json; charset=utf-8
+Content-Length: 112
+ETag: W/"70-3Qy+/UfGSFeTNAQCl2pkQit2wQI"
+Vary: Accept-Encoding
+Date: Tue, 08 Dec 2026 17:09:15 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"ok":true,"id":"INC-20261208-180912-383","vence":"2026-12-09T18:09:12.111+01:00","responsable":"Leanne Graham"}

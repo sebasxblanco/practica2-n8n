@@ -1,0 +1,148 @@
+{
+  "id": "p2ManejadorErr05",
+  "name": "05-manejador-errores",
+  "nodes": [
+    {
+      "id": "68d6766c-0482-525f-afc0-62e17de6031b",
+      "name": "Error en un workflow",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "31c47a69-05d6-53f3-8137-0a73136d8547",
+      "name": "Extraer contexto",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "22de7fb0-7d14-50c0-9da4-8d208d458e13",
+              "name": "workflow",
+              "value": "={{ $json.workflow?.name || 'desconocido' }}",
+              "type": "string"
+            },
+            {
+              "id": "9261377b-6ede-53c7-b864-320b9953eda1",
+              "name": "nodo",
+              "value": "={{ $json.execution?.lastNodeExecuted || $json.trigger?.error?.node?.name || 'desconocido' }}",
+              "type": "string"
+            },
+            {
+              "id": "db1dfe64-540b-521b-a550-0bf14c42b3ce",
+              "name": "mensaje",
+              "value": "={{ $json.execution?.error?.message || $json.trigger?.error?.message || 'sin mensaje' }}",
+              "type": "string"
+            },
+            {
+              "id": "cfb53b54-05c9-5f76-a647-32a054a674b2",
+              "name": "hora",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "de13cd1d-6ec9-5146-a64e-3f74dc5332d2",
+              "name": "enlace",
+              "value": "={{ $json.execution?.url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "36f0781d-7258-5fb1-b4f9-293986213721",
+              "name": "modo",
+              "value": "={{ $json.execution?.mode || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "03a73236-2000-5160-aed7-bff3c1d549af",
+      "name": "Enviar alerta de error",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "={{ $env.AVISOS_EMAIL_REMITENTE }}",
+        "toEmail": "={{ $env.AVISOS_EMAIL_DESTINO }}",
+        "subject": "=[ERROR n8n] {{ $json.workflow }} – {{ $json.nodo }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family:Arial,sans-serif;font-size:14px\"><h2 style=\"color:#c62828\">Fallo en {{ $json.workflow }}</h2><table cellpadding=\"6\" cellspacing=\"0\" border=\"1\" style=\"border-collapse:collapse;border-color:#ccc\"><tr><th align=\"left\">Workflow</th><td>{{ $json.workflow }}</td></tr><tr><th align=\"left\">Nodo</th><td>{{ $json.nodo }}</td></tr><tr><th align=\"left\">Error</th><td>{{ $json.mensaje }}</td></tr><tr><th align=\"left\">Hora</th><td>{{ $json.hora }}</td></tr><tr><th align=\"left\">Modo</th><td>{{ $json.modo }}</td></tr><tr><th align=\"left\">Ejecución</th><td><a href=\"{{ $json.enlace }}\">{{ $json.enlace }}</a></td></tr></table></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "lXnCphokqD2d8yGV",
+          "name": "P2 - SMTP Gmail"
+        }
+      }
+    },
+    {
+      "id": "149869b5-d90d-5fa9-a3c0-7f624420f9b7",
+      "name": "Nota 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -300
+      ],
+      "parameters": {
+        "content": "## Manejador global\nError Workflow de 01, 02, 03 y 04 (Settings → Error Workflow).\n\n**Anti-bucle:** no llama al notificador ni a Google Sheets; solo correo directo.",
+        "width": 520,
+        "height": 220,
+        "color": 3
+      }
+    }
+  ],
+  "connections": {
+    "Error en un workflow": {
+      "main": [
+        [
+          {
+            "node": "Extraer contexto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer contexto": {
+      "main": [
+        [
+          {
+            "node": "Enviar alerta de error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "active": false,
+  "pinData": {}
+}

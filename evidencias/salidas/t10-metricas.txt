@@ -1,0 +1,10 @@
+Ejecución 70 · 04-informe-diario · modo cli · success
+asunto: Informe de operaciones – 2026-12-08 – CAÍDO
+
+{"tipo": "servicio", "servicio": "api-posts", "checks": 3, "caidas": 0, "disponibilidad_pct": 100, "latencia_media_ms": 103.3, "latencia_p95_ms": 106, "estado_actual": "OK"}
+{"tipo": "servicio", "servicio": "api-chuck", "checks": 3, "caidas": 0, "disponibilidad_pct": 100, "latencia_media_ms": 221, "latencia_p95_ms": 294, "estado_actual": "OK"}
+{"tipo": "servicio", "servicio": "api-lenta", "checks": 3, "caidas": 0, "disponibilidad_pct": 100, "latencia_media_ms": 2297.7, "latencia_p95_ms": 2301, "estado_actual": "DEGRADADO"}
+{"tipo": "servicio", "servicio": "api-503", "checks": 3, "caidas": 3, "disponibilidad_pct": 0, "latencia_media_ms": 290, "latencia_p95_ms": 292, "estado_actual": "CAÍDO"}
+{"tipo": "servicio", "servicio": "api-404", "checks": 3, "caidas": 3, "disponibilidad_pct": 0, "latencia_media_ms": 94.3, "latencia_p95_ms": 188, "estado_actual": "CAÍDO"}
+{"tipo": "servicio", "servicio": "dominio-roto", "checks": 3, "caidas": 3, "disponibilidad_pct": 0, "latencia_media_ms": "", "latencia_p95_ms": "", "estado_actual": "CAÍDO"}
+{"tipo": "resumen", "fecha": "2026-12-08", "generado": "2026-12-08T18:12:22.932+01:00", "estado_global": "CAÍDO", "sin_datos": false, "total_checks": 18, "incidencias_total": 2, "incidencias_por_severidad": {"critica": 1, "alta": 0, "media": 1, "baja": 0}, "incidencias_abiertas": 2, "incidencias_vencidas": 0}

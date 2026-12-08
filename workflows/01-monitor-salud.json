@@ -1,0 +1,957 @@
+{
+  "id": "p2MonitorSalud01",
+  "name": "01-monitor-salud",
+  "nodes": [
+    {
+      "id": "4e77bc7e-e672-5509-8b3e-b946dc08505c",
+      "name": "Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "89cc82ae-2c6e-5b9e-94ef-11475b182ab2",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "2e2b84cd-3be9-5cd6-8529-6f99b9b3558a",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Única fuente de configuración del monitor: servicios, umbral y timeout.\nconst UMBRAL_MS = 1500;   // por encima: DEGRADADO\nconst TIMEOUT_MS = 5000;  // límite del HTTP Request\n\nconst servicios = [\n  { servicio: 'api-posts',    url: 'https://jsonplaceholder.typicode.com/posts/1' },\n  { servicio: 'api-chuck',    url: 'https://api.chucknorris.io/jokes/random' },\n  { servicio: 'api-lenta',    url: 'https://httpbin.org/delay/2' },\n  { servicio: 'api-503',      url: 'https://httpbin.org/status/503' },\n  { servicio: 'api-404',      url: 'https://jsonplaceholder.typicode.com/posts/9999' },\n  { servicio: 'dominio-roto', url: 'https://servicio-inexistente.ucjc-practica.invalid' },\n];\n\nreturn servicios.map(s => ({ json: { ...s, umbral_ms: UMBRAL_MS, timeout_ms: TIMEOUT_MS } }));"
+      }
+    },
+    {
+      "id": "f242c6b0-00bb-50b8-8416-0c3d10bd964f",
+      "name": "Recorrer servicios",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        480,
+        100
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "82c6f43d-6c04-5e6b-8f53-453c9e5f8587",
+      "name": "Marcar t0",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5862e0ab-a6d1-5e60-9790-0aae531a6bda",
+              "name": "t0",
+              "value": "={{ $now.toMillis() }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "a8f6cc6f-0929-5477-8a97-e9f89d8013f4",
+      "name": "Comprobar servicio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput",
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": "={{ $json.timeout_ms }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "27a6c339-7e21-5cc7-a39d-93e782f84ba9",
+      "name": "Normalizar respuesta",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        100
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c72dc606-8af4-514a-b744-ab0d170b24be",
+              "name": "servicio",
+              "value": "={{ $('Marcar t0').item.json.servicio }}",
+              "type": "string"
+            },
+            {
+              "id": "a0976be9-b725-5e84-a8d4-eebb6b678018",
+              "name": "url",
+              "value": "={{ $('Marcar t0').item.json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "2c9d0502-c952-5b16-a05e-62e8a9401a76",
+              "name": "http_status",
+              "value": "={{ $json.statusCode }}",
+              "type": "number"
+            },
+            {
+              "id": "09575a3b-5162-574b-9fdc-dd03a59c34f8",
+              "name": "latencia_ms",
+              "value": "={{ $now.toMillis() - $('Marcar t0').item.json.t0 }}",
+              "type": "number"
+            },
+            {
+              "id": "cfcbcfd1-3be8-5748-9473-2f5dae90cc2b",
+              "name": "error",
+              "value": "={{ $json.statusCode >= 400 ? 'HTTP ' + $json.statusCode + ' ' + ($json.statusMessage || '') : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "31559e11-8905-5f20-a7f2-0b472e92d283",
+              "name": "umbral_ms",
+              "value": "={{ $('Marcar t0').item.json.umbral_ms }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "b5e095e3-817e-57b6-a09c-51570cbacb38",
+      "name": "Normalizar error de red",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        320
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0b358116-1ce5-5343-881d-89bb52d359eb",
+              "name": "servicio",
+              "value": "={{ $('Marcar t0').item.json.servicio }}",
+              "type": "string"
+            },
+            {
+              "id": "e6610fc0-bf12-5b62-afbf-9eee9cab92f8",
+              "name": "url",
+              "value": "={{ $('Marcar t0').item.json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "2c55f330-bb74-5d84-b18f-8a92e2100535",
+              "name": "http_status",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "3b8e343b-68ca-57aa-9a24-e672eb6ad0ff",
+              "name": "latencia_ms",
+              "value": "={{ $now.toMillis() - $('Marcar t0').item.json.t0 }}",
+              "type": "number"
+            },
+            {
+              "id": "dbb77f4b-17e8-5c1d-9d8e-ba7841ceab55",
+              "name": "error",
+              "value": "={{ $json.error?.message || $json.error || 'Error de red' }}",
+              "type": "string"
+            },
+            {
+              "id": "23f5286a-ea67-59e1-8312-edee10ead6a0",
+              "name": "umbral_ms",
+              "value": "={{ $('Marcar t0').item.json.umbral_ms }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "ecf3c8e7-9df8-5220-9f51-9692b2a3b625",
+      "name": "Unir resultados",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1440,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "94468719-7d84-569f-a0ae-b35b92eaf65a",
+      "name": "Clasificar estado",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1680,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f47fb895-0ef9-56ac-96e5-9da3d1fc08e7",
+                    "leftValue": "={{ $json.http_status === '' || $json.http_status === null || Number($json.http_status) >= 400 }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CAÍDO"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8a7f578c-85d8-5033-85cb-4af629653e28",
+                    "leftValue": "={{ Number($json.http_status) >= 200 && Number($json.http_status) < 400 && $json.latencia_ms > $json.umbral_ms }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "DEGRADADO"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "71b4ce02-2a7f-58ca-93c5-aef1522aeaf0",
+                    "leftValue": "={{ Number($json.http_status) >= 200 && Number($json.http_status) < 400 && $json.latencia_ms <= $json.umbral_ms }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "OK"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Sin clasificar"
+        }
+      }
+    },
+    {
+      "id": "5e3cbba9-e2db-5be8-8264-b6836fb7f831",
+      "name": "Estado CAÍDO",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        -40
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e680c458-9030-5942-8752-0132cc821a77",
+              "name": "estado",
+              "value": "CAÍDO",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "d8c1d8bb-2367-5c40-af44-42872e7dd0da",
+      "name": "Estado DEGRADADO",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        120
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d600f139-90ae-597a-bde1-6a44970a10ae",
+              "name": "estado",
+              "value": "DEGRADADO",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "ebb45ea4-b4fe-5a64-8469-ea9249bda4d2",
+      "name": "Estado OK",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        280
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9a5f31e0-cd22-50f9-a969-d80e2b5f081b",
+              "name": "estado",
+              "value": "OK",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7c98f360-e4b5-50d8-a749-997e2f0fdf6a",
+      "name": "Estado no clasificable",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        440
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1971dead-4379-5701-87ed-6261c74885ed",
+              "name": "estado",
+              "value": "CAÍDO",
+              "type": "string"
+            },
+            {
+              "id": "4a2c9c06-7ae9-5a73-a8ea-dc69f6801aed",
+              "name": "error",
+              "value": "={{ $json.error || 'Respuesta no clasificable (HTTP ' + $json.http_status + ')' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "f82f6fba-349b-55f9-8adc-7e2a64195dc9",
+      "name": "Registrar en checks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.P2_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "checks",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "servicio": "={{ $json.servicio }}",
+            "url": "={{ $json.url }}",
+            "estado": "={{ $json.estado }}",
+            "http_status": "={{ $json.http_status }}",
+            "latencia_ms": "={{ $json.latencia_ms }}",
+            "error": "={{ $json.error }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "servicio",
+              "displayName": "servicio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "http_status",
+              "displayName": "http_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latencia_ms",
+              "displayName": "latencia_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Ql3Wt9CQkz9oFCk0",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "c14cf300-186d-5f8a-98a0-d418c698fe9c",
+      "name": "Preparar avisos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// Convierte los 6 resultados del ciclo al contrato del notificador.\nreturn $input.all().map(({ json: r }) => ({\n  json: {\n    tipo: 'estado',\n    clave: r.servicio,\n    estado: r.estado,\n    detalle: `${r.url} · HTTP ${r.http_status || '-'} · ${r.latencia_ms} ms` + (r.error ? ` · ${r.error}` : ''),\n  },\n}));"
+      }
+    },
+    {
+      "id": "673c5a4e-7b83-53d6-b69d-01fcb38097a1",
+      "name": "Llamar al notificador",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        -120
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "p2Notificador002",
+          "mode": "id",
+          "cachedResultName": "02-notificador"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tipo": "={{ $json.tipo }}",
+            "clave": "={{ $json.clave }}",
+            "estado": "={{ $json.estado }}",
+            "detalle": "={{ $json.detalle }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tipo",
+              "displayName": "tipo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clave",
+              "displayName": "clave",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "detalle",
+              "displayName": "detalle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "5cd42f75-4d83-587f-a9c0-e5c584df18b4",
+      "name": "Contar avisos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// Respuesta del notificador: un item por servicio con { notificado, motivo }.\nconst respuestas = $input.all().map(i => i.json);\nconst enviados = respuestas.filter(r => r.notificado === true).length;\nconst resumen = {\n  ciclo: $now.toISO(),\n  servicios: respuestas.length,\n  avisos_enviados: enviados,\n  detalle: respuestas.map(r => `${r.clave}: ${r.notificado ? 'avisado' : 'sin aviso'} (${r.motivo})`),\n};\nconsole.log(`[01-monitor-salud] ciclo ${resumen.ciclo}: ${enviados} aviso(s) enviados de ${respuestas.length} servicios`);\nreturn [{ json: resumen }];"
+      }
+    },
+    {
+      "id": "2e5273e4-3399-5ea2-97c5-6a68b7adf156",
+      "name": "Nota 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -320
+      ],
+      "parameters": {
+        "content": "## 1 · Disparo y configuración\nSchedule cada 5 min y Manual entran al mismo nodo. `Config` es el único sitio con servicios, `umbral_ms` (1500) y `timeout_ms` (5000).",
+        "width": 460,
+        "height": 260,
+        "color": 5
+      }
+    },
+    {
+      "id": "101268dd-8b59-5c3d-8131-ec35186d3810",
+      "name": "Nota 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        380
+      ],
+      "parameters": {
+        "content": "## 2 · Medición por servicio\nBucle de 1 en 1. `t0` antes de la petición, latencia = ahora − t0. HTTP con Never Error + respuesta completa, 3 intentos / 1000 ms y salida de error para fallos de red.",
+        "width": 560,
+        "height": 200,
+        "color": 4
+      }
+    },
+    {
+      "id": "09de093e-2b3c-5c14-8fe1-20366f5c8069",
+      "name": "Nota 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        560
+      ],
+      "parameters": {
+        "content": "## 3 · Clasificación y registro\nCAÍDO: error de red o HTTP ≥ 400. DEGRADADO: 2xx-3xx y latencia > umbral. OK: resto. Fallback = CAÍDO no clasificable. Append en la hoja `checks`.",
+        "width": 560,
+        "height": 180,
+        "color": 6
+      }
+    },
+    {
+      "id": "6841d19b-7b97-59e8-9bc6-f05040148afa",
+      "name": "Nota 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -320
+      ],
+      "parameters": {
+        "content": "## 4 · Aviso\nAl acabar el bucle, los 6 resultados van al `02-notificador` (espera respuesta) y se cuenta cuántos avisos salieron.",
+        "width": 560,
+        "height": 160,
+        "color": 3
+      }
+    }
+  ],
+  "connections": {
+    "Cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Recorrer servicios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recorrer servicios": {
+      "main": [
+        [
+          {
+            "node": "Preparar avisos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar t0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar t0": {
+      "main": [
+        [
+          {
+            "node": "Comprobar servicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comprobar servicio": {
+      "main": [
+        [
+          {
+            "node": "Normalizar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalizar error de red",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar respuesta": {
+      "main": [
+        [
+          {
+            "node": "Unir resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar error de red": {
+      "main": [
+        [
+          {
+            "node": "Unir resultados",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Clasificar estado": {
+      "main": [
+        [
+          {
+            "node": "Estado CAÍDO",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Estado DEGRADADO",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Estado OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Estado no clasificable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado CAÍDO": {
+      "main": [
+        [
+          {
+            "node": "Registrar en checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado DEGRADADO": {
+      "main": [
+        [
+          {
+            "node": "Registrar en checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado OK": {
+      "main": [
+        [
+          {
+            "node": "Registrar en checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado no clasificable": {
+      "main": [
+        [
+          {
+            "node": "Registrar en checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unir resultados": {
+      "main": [
+        [
+          {
+            "node": "Clasificar estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar en checks": {
+      "main": [
+        [
+          {
+            "node": "Recorrer servicios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar avisos": {
+      "main": [
+        [
+          {
+            "node": "Llamar al notificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar al notificador": {
+      "main": [
+        [
+          {
+            "node": "Contar avisos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "p2ManejadorErr05"
+  },
+  "active": false,
+  "pinData": {}
+}

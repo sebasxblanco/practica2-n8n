@@ -1,0 +1,981 @@
+{
+  "id": "p2ApiIncident003",
+  "name": "03-api-incidencias",
+  "nodes": [
+    {
+      "id": "220a8df6-dbcd-5e37-82b7-99da90b1b3da",
+      "name": "POST /incidencias",
+      "webhookId": "7d1c3f0e-5a2b-4c8e-9f61-0a2b3c4d5e6f",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "incidencias",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "KKpJrQKKjo1YL9KQ",
+          "name": "P2 - X-API-Key incidencias"
+        }
+      }
+    },
+    {
+      "id": "cb926178-5354-56d8-aec9-af1b662a97af",
+      "name": "Validar petición",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Revisa las 4 reglas y acumula TODOS los errores.\nconst b = $json.body && typeof $json.body === 'object' ? $json.body : {};\nconst SEVERIDADES = ['critica', 'alta', 'media', 'baja'];\nconst errores = [];\n\nif (typeof b.servicio !== 'string' || b.servicio.trim() === '')\n  errores.push('servicio: obligatorio, texto no vacío');\nif (!SEVERIDADES.includes(b.severidad))\n  errores.push(`severidad: debe ser una de ${SEVERIDADES.join(', ')} (recibido: ${JSON.stringify(b.severidad ?? null)})`);\nif (typeof b.descripcion !== 'string' || b.descripcion.trim().length < 10)\n  errores.push('descripcion: texto de al menos 10 caracteres');\n// Formato: entero positivo. Que el usuario exista lo decide JSONPlaceholder (422).\nif (!Number.isInteger(b.reportado_por) || b.reportado_por < 1)\n  errores.push('reportado_por: entero positivo (id de usuario)');\n\nreturn [{ json: {\n  valido: errores.length === 0,\n  errores,\n  datos: {\n    servicio: typeof b.servicio === 'string' ? b.servicio.trim() : b.servicio,\n    severidad: b.severidad,\n    descripcion: typeof b.descripcion === 'string' ? b.descripcion.trim() : b.descripcion,\n    reportado_por: b.reportado_por,\n  },\n} }];"
+      }
+    },
+    {
+      "id": "d494ae66-fd4b-5fb1-aa92-989adaa92f01",
+      "name": "¿Petición válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ef116f0a-00c2-548d-a37d-cddb6598e164",
+              "leftValue": "={{ $json.valido }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8ec60f74-7b61-5af0-b4f7-4f4f5a7cd5d5",
+      "name": "Responder 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, errores: $json.errores }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "3103fab5-1538-5358-8891-cd02143732cc",
+      "name": "Obtener usuario",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        720,
+        -100
+      ],
+      "parameters": {
+        "url": "=https://jsonplaceholder.typicode.com/users/{{ $json.datos.reportado_por }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "4fe21e6b-73fb-5c30-aebf-1cdf226e0de6",
+      "name": "Responder 422",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        320
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, errores: ['reportado_por: no existe ningún usuario con id ' + $('Validar petición').item.json.datos.reportado_por] }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      }
+    },
+    {
+      "id": "198ac985-6845-56d6-b1f5-2c9dcb1f39b1",
+      "name": "SLA por severidad",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        960,
+        -100
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "35ac66c9-4231-5584-9936-a3f046caca42",
+                    "leftValue": "={{ $('Validar petición').item.json.datos.severidad === 'critica' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "critica"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e28331da-6941-593d-b320-0d19699706fb",
+                    "leftValue": "={{ $('Validar petición').item.json.datos.severidad === 'alta' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "alta"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "12cacb27-092e-54fe-a7d4-46e1468d9685",
+                    "leftValue": "={{ $('Validar petición').item.json.datos.severidad === 'media' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "media"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0e7f15e0-e384-5d55-9080-98caeca49b8e",
+                    "leftValue": "={{ $('Validar petición').item.json.datos.severidad === 'baja' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "baja"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c676d153-a591-5fea-b530-31e71c899465",
+      "name": "SLA 4 h",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        -340
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "35fb03d7-f808-5473-9853-81ac1e2e6a43",
+              "name": "sla_horas",
+              "value": "4",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "8c436fbb-8fd3-57b2-af86-e3e692d0d697",
+      "name": "SLA 8 h",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        -180
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "82e82760-9028-515a-8e5f-9921e44d64f1",
+              "name": "sla_horas",
+              "value": "8",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "6cb78877-319a-5bc2-9e41-15d11710cf9d",
+      "name": "SLA 24 h",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        -20
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "205649ed-93e0-53c1-9157-be94bc2cfce3",
+              "name": "sla_horas",
+              "value": "24",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "c8eb520d-67ea-5a73-818b-27377c7e1a24",
+      "name": "SLA 72 h",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        140
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6260b572-8609-5737-9fa9-d722dba96174",
+              "name": "sla_horas",
+              "value": "72",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "20a1d10a-79a7-57e6-9e2f-e3c924df906b",
+      "name": "Unir ramas SLA",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1440,
+        -100
+      ],
+      "parameters": {
+        "numberInputs": 4
+      }
+    },
+    {
+      "id": "d98d0636-3515-56ca-a969-55aefa584495",
+      "name": "Construir registro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const d = $('Validar petición').item.json.datos;\nconst usuario = $json;                 // respuesta de JSONPlaceholder + sla_horas\nconst creada = $now;                   // zona del workflow: Europe/Madrid\nconst nnn = String(Math.floor(Math.random() * 1000)).padStart(3, '0');\n\nreturn { json: {\n  id: `INC-${creada.toFormat('yyyyMMdd-HHmmss')}-${nnn}`,\n  creada: creada.toISO(),\n  vence: creada.plus({ hours: usuario.sla_horas }).toISO(),\n  servicio: d.servicio,\n  severidad: d.severidad,\n  descripcion: d.descripcion,\n  reportado_por: d.reportado_por,\n  responsable: usuario.name,\n  email: usuario.email,\n  sla_horas: usuario.sla_horas,\n  estado: 'ABIERTA',\n} };",
+        "mode": "runOnceForEachItem"
+      }
+    },
+    {
+      "id": "bee301a8-ea9d-5e7a-bcd3-c09108a757f6",
+      "name": "Registrar incidencia",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        -100
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.P2_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "incidencias",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "creada": "={{ $json.creada }}",
+            "vence": "={{ $json.vence }}",
+            "servicio": "={{ $json.servicio }}",
+            "severidad": "={{ $json.severidad }}",
+            "descripcion": "={{ $json.descripcion }}",
+            "reportado_por": "={{ $json.reportado_por }}",
+            "responsable": "={{ $json.responsable }}",
+            "email": "={{ $json.email }}",
+            "sla_horas": "={{ $json.sla_horas }}",
+            "estado": "={{ $json.estado }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "creada",
+              "displayName": "creada",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "vence",
+              "displayName": "vence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "servicio",
+              "displayName": "servicio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severidad",
+              "displayName": "severidad",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "descripcion",
+              "displayName": "descripcion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reportado_por",
+              "displayName": "reportado_por",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "responsable",
+              "displayName": "responsable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sla_horas",
+              "displayName": "sla_horas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Ql3Wt9CQkz9oFCk0",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "f99b62d9-675e-5188-81c5-f3c44e83bf21",
+      "name": "Responder 201",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, id: $('Construir registro').item.json.id, vence: $('Construir registro').item.json.vence, responsable: $('Construir registro').item.json.responsable }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    },
+    {
+      "id": "a5de46fa-9c68-5a79-9b28-3965f0cccc69",
+      "name": "¿Es crítica?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2400,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a067f600-10ec-5b2f-a795-26b72a5b55f9",
+              "leftValue": "={{ $('Construir registro').item.json.severidad === 'critica' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4e8b7c2a-9008-5935-b35e-7d6ccc907c92",
+      "name": "Avisar al notificador",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2640,
+        -200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "p2Notificador002",
+          "mode": "id",
+          "cachedResultName": "02-notificador"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tipo": "incidencia",
+            "clave": "={{ $('Construir registro').item.json.id }}",
+            "estado": "={{ $('Construir registro').item.json.estado }}",
+            "detalle": "={{ $('Construir registro').item.json.servicio + ': ' + $('Construir registro').item.json.descripcion + ' · responsable ' + $('Construir registro').item.json.responsable + ' · vence ' + $('Construir registro').item.json.vence }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tipo",
+              "displayName": "tipo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clave",
+              "displayName": "clave",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "detalle",
+              "displayName": "detalle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "48011d68-7343-5da3-9a8c-1caad7254c30",
+      "name": "Nota 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -340
+      ],
+      "parameters": {
+        "content": "## Contrato\n`POST /webhook/incidencias` con cabecera `X-API-Key` (credencial Header Auth: sin clave o mala → 403 del propio Webhook).\nCuerpo: servicio, severidad (critica|alta|media|baja), descripcion (≥ 10), reportado_por (entero).",
+        "width": 520,
+        "height": 240,
+        "color": 5
+      }
+    },
+    {
+      "id": "a256af43-0acd-5ddf-9e94-6539281f8e47",
+      "name": "Nota 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "content": "## Códigos\n400: lista completa de errores de formato\n422: el usuario no existe en JSONPlaceholder\n201: { ok, id, vence, responsable }\n503: no se pudo consultar JSONPlaceholder (timeout o red); no se confunde con un usuario inexistente",
+        "width": 420,
+        "height": 180,
+        "color": 4
+      }
+    },
+    {
+      "id": "383199be-04e5-5507-8709-75ac6f5e6e6a",
+      "name": "Nota 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2360,
+        60
+      ],
+      "parameters": {
+        "content": "## Aviso\nSolo las críticas llaman al notificador, sin esperar a que termine (se responde antes).",
+        "width": 400,
+        "height": 140,
+        "color": 6
+      }
+    },
+    {
+      "id": "39b3469a-5f30-46ef-8e29-c2b4890de227",
+      "name": "¿Usuario inexistente?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cd8edda8-033c-45e6-b1bb-d6cdef1755f9",
+              "leftValue": "={{ $json.error?.status === 404 || String($json.error?.message ?? '').startsWith('404') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "80a84dfa-c466-422e-bb21-4af0bfd647a0",
+      "name": "Responder 503",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        480
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, errores: ['No se ha podido comprobar reportado_por: el servicio de usuarios no responde. Reintentar más tarde.'] }) }}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    }
+  ],
+  "connections": {
+    "POST /incidencias": {
+      "main": [
+        [
+          {
+            "node": "Validar petición",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar petición": {
+      "main": [
+        [
+          {
+            "node": "¿Petición válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Petición válida?": {
+      "main": [
+        [
+          {
+            "node": "Obtener usuario",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener usuario": {
+      "main": [
+        [
+          {
+            "node": "SLA por severidad",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Usuario inexistente?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SLA por severidad": {
+      "main": [
+        [
+          {
+            "node": "SLA 4 h",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SLA 8 h",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SLA 24 h",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SLA 72 h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SLA 4 h": {
+      "main": [
+        [
+          {
+            "node": "Unir ramas SLA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SLA 8 h": {
+      "main": [
+        [
+          {
+            "node": "Unir ramas SLA",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "SLA 24 h": {
+      "main": [
+        [
+          {
+            "node": "Unir ramas SLA",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "SLA 72 h": {
+      "main": [
+        [
+          {
+            "node": "Unir ramas SLA",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Unir ramas SLA": {
+      "main": [
+        [
+          {
+            "node": "Construir registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construir registro": {
+      "main": [
+        [
+          {
+            "node": "Registrar incidencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar incidencia": {
+      "main": [
+        [
+          {
+            "node": "Responder 201",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder 201": {
+      "main": [
+        [
+          {
+            "node": "¿Es crítica?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es crítica?": {
+      "main": [
+        [
+          {
+            "node": "Avisar al notificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Usuario inexistente?": {
+      "main": [
+        [
+          {
+            "node": "Responder 422",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder 503",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "p2ManejadorErr05"
+  },
+  "active": false,
+  "pinData": {}
+}

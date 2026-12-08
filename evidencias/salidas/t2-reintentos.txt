@@ -1,0 +1,9 @@
+Ejecución 62 · nodo 'Comprobar servicio' (3 intentos, 1000 ms de espera)
+
+servicio | duración del nodo (ms) | salida
+api-posts | 77 | éxito
+api-chuck | 283 | éxito
+api-lenta | 2290 | éxito
+api-503 | 285 | éxito
+api-404 | 181 | éxito
+dominio-roto | 2015 | error

@@ -1,0 +1,13 @@
+Ejecución 50 · 05-manejador-errores · modo error · success
+{
+  "workflow": "03-api-incidencias",
+  "nodo": "Fallo de prueba",
+  "mensaje": "fallo de prueba [line 1]",
+  "hora": "2026-11-28T23:16:33.471+01:00",
+  "enlace": "http://localhost:5678/workflow/p2ApiIncident003/executions/49",
+  "modo": "webhook"
+}
+
+Respuesta HTTP al cliente:
+HTTP/1.1 500 Internal Server Error
+{"message":"Error in workflow"}

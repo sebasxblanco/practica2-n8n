@@ -1,0 +1,7 @@
+Ejecución 71 · 04-informe-diario · modo cli · success
+Libro: copia vacía de n8n_practica2 (solo cabeceras en checks e incidencias)
+Leer checks: 1 item vacío · Leer incidencias: 1 item vacío (Always Output Data)
+asunto: Informe de operaciones – 2026-12-08 – SIN DATOS
+
+{"tipo": "servicio", "servicio": "Sin datos en las últimas 24 h", "checks": 0, "caidas": 0, "disponibilidad_pct": "", "latencia_media_ms": "", "latencia_p95_ms": "", "estado_actual": ""}
+{"tipo": "resumen", "fecha": "2026-12-08", "generado": "2026-12-08T18:13:10.389+01:00", "estado_global": "SIN DATOS", "sin_datos": true, "total_checks": 0, "incidencias_total": 0, "incidencias_por_severidad": {"critica": 0, "alta": 0, "media": 0, "baja": 0}, "incidencias_abiertas": 0, "incidencias_vencidas": 0}

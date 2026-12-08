@@ -1,0 +1,606 @@
+{
+  "id": "p2Notificador002",
+  "name": "02-notificador",
+  "nodes": [
+    {
+      "id": "14a87443-3305-5e5c-90f9-e36735667217",
+      "name": "Entrada del notificador",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tipo",
+              "type": "string"
+            },
+            {
+              "name": "clave",
+              "type": "string"
+            },
+            {
+              "name": "estado",
+              "type": "string"
+            },
+            {
+              "name": "detalle",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "17c9ec8a-aa08-5660-9c50-399ec124c8e9",
+      "name": "Detectar cambio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Estado entre ejecuciones: último estado conocido por clave.\n// Ojo: n8n solo persiste Static Data en ejecuciones no manuales.\nconst memoria = $getWorkflowStaticData('global');\nmemoria.ultimoEstado = memoria.ultimoEstado || {};\n\nconst salida = [];\nfor (const { json: e } of $input.all()) {\n  const anterior = memoria.ultimoEstado[e.clave];\n  let notificar = false;\n  let motivo;\n\n  if (e.tipo === 'incidencia') {\n    notificar = true;\n    motivo = 'Incidencia crítica registrada';\n  } else if (anterior === undefined) {\n    notificar = e.estado !== 'OK';\n    motivo = notificar ? `Primera comprobación en ${e.estado}` : 'Primera comprobación en OK';\n    memoria.ultimoEstado[e.clave] = e.estado;\n  } else if (anterior !== e.estado) {\n    notificar = true;\n    motivo = `Cambio de estado: ${anterior} -> ${e.estado}`;\n    memoria.ultimoEstado[e.clave] = e.estado;\n  } else {\n    motivo = `Sin cambios (${e.estado})`;\n  }\n\n  salida.push({ json: { ...e, estado_anterior: anterior ?? '', notificar, motivo, fecha: $now.toISO() } });\n}\nreturn salida;"
+      }
+    },
+    {
+      "id": "2ebe98e7-7e64-5eed-9205-d6653bb3469d",
+      "name": "¿Hay que avisar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9f7c056b-8567-5a96-bfa3-7b1960226b9b",
+              "leftValue": "={{ $json.notificar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0fd59e6b-58b4-5f45-834d-6b55d051c713",
+      "name": "Tipo de aviso",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "73d0e1cf-2288-5b53-8ab4-ee995c0c2e6f",
+                    "leftValue": "={{ $json.tipo === 'incidencia' || $json.estado === 'CAÍDO' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CRÍTICO"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "df4fbe84-1f12-5213-983a-568ca91b7ac1",
+                    "leftValue": "={{ $json.estado === 'DEGRADADO' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "AVISO"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1317ede5-5ce2-5780-9c6d-5527b41b9953",
+                    "leftValue": "={{ $json.estado === 'OK' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "RECUPERADO"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f69ca8d7-0dd7-5fec-b21d-86e1bf7cc50d",
+      "name": "Asunto CRÍTICO",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        -280
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3de2e3d6-72eb-5c97-963f-2c155d18f865",
+              "name": "prefijo",
+              "value": "[CRÍTICO]",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "66c7e814-b160-5f93-a1a1-adfd98b2cca9",
+      "name": "Asunto AVISO",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        -120
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "41016f1f-f938-5dea-b807-7c2d857d19d8",
+              "name": "prefijo",
+              "value": "[AVISO]",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "c23033e4-a202-5eec-aedb-bd7fd532e4a1",
+      "name": "Asunto RECUPERADO",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        40
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d312d643-7804-5036-8bb7-9427746248b9",
+              "name": "prefijo",
+              "value": "[RECUPERADO]",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "a64733fb-dd96-5d24-8775-f1f827be5206",
+      "name": "Unir tipos de aviso",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "numberInputs": 3
+      }
+    },
+    {
+      "id": "293a84f4-d700-59ce-a256-65e16ba3230a",
+      "name": "Construir mensaje HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const e = $json;\nconst colores = { '[CRÍTICO]': '#c62828', '[AVISO]': '#ef6c00', '[RECUPERADO]': '#2e7d32' };\nconst color = colores[e.prefijo] || '#455a64';\nconst etiqueta = e.tipo === 'incidencia' ? 'Incidencia' : 'Servicio';\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst html = `\n<div style=\"font-family:Arial,sans-serif;font-size:14px\">\n  <h2 style=\"color:${color};margin:0 0 12px\">${e.prefijo} ${esc(e.clave)}</h2>\n  <table cellpadding=\"6\" cellspacing=\"0\" border=\"1\" style=\"border-collapse:collapse;border-color:#ccc\">\n    <tr style=\"background:#f5f5f5\"><th align=\"left\">${etiqueta}</th><th align=\"left\">Estado anterior</th><th align=\"left\">Estado nuevo</th><th align=\"left\">Detalle</th><th align=\"left\">Fecha</th></tr>\n    <tr><td>${esc(e.clave)}</td><td>${esc(e.estado_anterior || '-')}</td><td style=\"color:${color};font-weight:bold\">${esc(e.estado)}</td><td>${esc(e.detalle)}</td><td>${esc(e.fecha)}</td></tr>\n  </table>\n  <p style=\"color:#777;font-size:12px\">UCJC Cloud Ops · ${esc(e.motivo)}</p>\n</div>`;\n\nreturn { json: { ...e, asunto: `${e.prefijo} ${e.clave} - ${e.estado}`, html } };",
+        "mode": "runOnceForEachItem"
+      }
+    },
+    {
+      "id": "66c75a1a-2335-5a87-b2ef-a5b042a8e3e3",
+      "name": "Enviar correo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1680,
+        -120
+      ],
+      "parameters": {
+        "fromEmail": "={{ $env.AVISOS_EMAIL_REMITENTE }}",
+        "toEmail": "={{ $env.AVISOS_EMAIL_DESTINO }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "lXnCphokqD2d8yGV",
+          "name": "P2 - SMTP Gmail"
+        }
+      },
+      "webhookId": "fc41ffc5-9c0d-49cd-b776-b97b2452edc0"
+    },
+    {
+      "id": "e3998285-e731-582c-b291-89835db6c7d9",
+      "name": "Respuesta: avisado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        -120
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "df2a304f-a524-5c06-980c-cfa46cc8c4b9",
+              "name": "clave",
+              "value": "={{ $('Construir mensaje HTML').item.json.clave }}",
+              "type": "string"
+            },
+            {
+              "id": "f8d4588c-3433-53bd-9df9-9759d774d460",
+              "name": "notificado",
+              "value": "true",
+              "type": "boolean"
+            },
+            {
+              "id": "c3787d14-3116-51ea-8563-dfd87f0e4995",
+              "name": "motivo",
+              "value": "={{ $('Construir mensaje HTML').item.json.motivo }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "b6aec44d-8bcb-5d3c-9413-50a2fe88f675",
+      "name": "Respuesta: sin aviso",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "145e8bac-4e43-5746-ac83-c852f7700253",
+              "name": "clave",
+              "value": "={{ $json.clave }}",
+              "type": "string"
+            },
+            {
+              "id": "81c7ba40-6166-5a70-8266-dbf573f4d2df",
+              "name": "notificado",
+              "value": "false",
+              "type": "boolean"
+            },
+            {
+              "id": "a43430b2-d7ba-5e93-b66c-40fb837fba75",
+              "name": "motivo",
+              "value": "={{ $json.motivo }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "074f5314-75dd-54c3-96ec-34e53211856f",
+      "name": "Respuesta al llamador",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "20cbed44-7f86-5000-9c46-c7748470ff16",
+      "name": "Nota 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -300
+      ],
+      "parameters": {
+        "content": "## Contrato de entrada\n`tipo` (estado | incidencia), `clave`, `estado`, `detalle`.\n\nLo llaman `01-monitor-salud` (siempre) y `03-api-incidencias` (solo críticas).",
+        "width": 460,
+        "height": 220,
+        "color": 5
+      }
+    },
+    {
+      "id": "fbd87077-d1ea-5c1e-aeaf-af7b0eaf72b2",
+      "name": "Nota 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ],
+      "parameters": {
+        "content": "## Anti-spam con Static Data\nGuarda el último estado por clave. Avisa si cambia, si es la primera vez y no está en OK, o si es una incidencia. Solo persiste en ejecuciones no manuales.",
+        "width": 520,
+        "height": 180,
+        "color": 4
+      }
+    },
+    {
+      "id": "85b3e740-63d1-5070-8e87-ab1df9deaa03",
+      "name": "Nota 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        200
+      ],
+      "parameters": {
+        "content": "## Respuesta\nCada item vuelve al llamador como `{ notificado, motivo }`.",
+        "width": 380,
+        "height": 120,
+        "color": 6
+      }
+    }
+  ],
+  "connections": {
+    "Entrada del notificador": {
+      "main": [
+        [
+          {
+            "node": "Detectar cambio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar cambio": {
+      "main": [
+        [
+          {
+            "node": "¿Hay que avisar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay que avisar?": {
+      "main": [
+        [
+          {
+            "node": "Tipo de aviso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respuesta: sin aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tipo de aviso": {
+      "main": [
+        [
+          {
+            "node": "Asunto CRÍTICO",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Asunto AVISO",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Asunto RECUPERADO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asunto CRÍTICO": {
+      "main": [
+        [
+          {
+            "node": "Unir tipos de aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asunto AVISO": {
+      "main": [
+        [
+          {
+            "node": "Unir tipos de aviso",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Asunto RECUPERADO": {
+      "main": [
+        [
+          {
+            "node": "Unir tipos de aviso",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Unir tipos de aviso": {
+      "main": [
+        [
+          {
+            "node": "Construir mensaje HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construir mensaje HTML": {
+      "main": [
+        [
+          {
+            "node": "Enviar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar correo": {
+      "main": [
+        [
+          {
+            "node": "Respuesta: avisado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta: avisado": {
+      "main": [
+        [
+          {
+            "node": "Respuesta al llamador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta: sin aviso": {
+      "main": [
+        [
+          {
+            "node": "Respuesta al llamador",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "p2ManejadorErr05"
+  },
+  "active": false,
+  "pinData": {}
+}

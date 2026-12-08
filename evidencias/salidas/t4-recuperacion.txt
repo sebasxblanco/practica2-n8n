@@ -1,0 +1,17 @@
+Ejecución 44 · 01-monitor-salud · modo trigger · success · 2026-11-28T14:15:16.745Z (UTC)
+
+servicio | estado | http_status | latencia_ms | error
+api-posts | OK | 200 | 57 | 
+api-chuck | OK | 200 | 197 | 
+api-lenta | DEGRADADO | 200 | 2287 | 
+api-503 | OK | 200 | 286 | 
+api-404 | CAÍDO | 404 | 41 | HTTP 404 Not Found
+dominio-roto | CAÍDO |  | 2015 | getaddrinfo ENOTFOUND servicio-inexistente.ucjc-practica.invalid
+
+avisos_enviados: 1
+  api-503: avisado (Cambio de estado: CAÍDO -> OK)
+  api-posts: sin aviso (Sin cambios (OK))
+  api-chuck: sin aviso (Sin cambios (OK))
+  api-lenta: sin aviso (Sin cambios (DEGRADADO))
+  api-404: sin aviso (Sin cambios (CAÍDO))
+  dominio-roto: sin aviso (Sin cambios (CAÍDO))

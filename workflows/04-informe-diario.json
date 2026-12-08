@@ -1,0 +1,550 @@
+{
+  "id": "p2InformeDiari04",
+  "name": "04-informe-diario",
+  "nodes": [
+    {
+      "id": "cbd46451-b571-5f6f-9b9c-75929b4f4b2e",
+      "name": "Cada día a las 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2bf53cd8-8be1-5516-b31b-764f5b55bdef",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "088b4602-1fe6-588e-a6b2-c1e4665afabb",
+      "name": "Leer checks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.P2_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "checks",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Ql3Wt9CQkz9oFCk0",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "37569a54-8bba-5bbd-bdc9-a7bac6c7087d",
+      "name": "Leer incidencias",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.P2_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "incidencias",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Ql3Wt9CQkz9oFCk0",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "c4aee22f-43ec-582c-906d-a27cbdfc6b7e",
+      "name": "Checks últimas 24 h",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "alwaysOutputData": true,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "976274e9-0b0f-57c4-ab03-af9189407280",
+              "leftValue": "={{ DateTime.fromISO(String($json.timestamp ?? '')).isValid && DateTime.fromISO(String($json.timestamp)) >= $now.minus({ hours: 24 }) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c6ec4a0-e987-5202-858b-cf30df5a9729",
+      "name": "Incidencias últimas 24 h",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "alwaysOutputData": true,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b8b5e0d0-64a6-5483-9b9a-a9d34f8c6024",
+              "leftValue": "={{ DateTime.fromISO(String($json.creada ?? '')).isValid && DateTime.fromISO(String($json.creada)) >= $now.minus({ hours: 24 }) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "13955a1b-f620-5165-ac33-ba0be45fbdec",
+      "name": "Unir datos",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        720,
+        100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b252ab39-c559-50b8-9eca-95c3b538e8be",
+      "name": "Calcular métricas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Run Once for All Items: separa checks e incidencias y calcula las métricas.\nconst filas = $input.all().map(i => i.json);\nconst checks = filas.filter(f => f.timestamp && f.servicio);\nconst incidencias = filas.filter(f => f.id && f.creada);\nconst ahora = $now;\n\nconst PESO = { OK: 0, DEGRADADO: 1, 'CAÍDO': 2 };\nconst r1 = n => Math.round(n * 10) / 10;\n// Percentil por rango más cercano: rango = ceil(p/100 · N) sobre la lista ordenada.\nconst p95 = vals => {\n  if (!vals.length) return '';\n  const o = [...vals].sort((a, b) => a - b);\n  return o[Math.ceil(0.95 * o.length) - 1];\n};\n\nconst porServicio = {};\nfor (const c of checks) (porServicio[c.servicio] ||= []).push(c);\n\nconst servicios = Object.entries(porServicio).map(([servicio, lista]) => {\n  lista.sort((a, b) => DateTime.fromISO(a.timestamp) - DateTime.fromISO(b.timestamp));\n  const n = lista.length;\n  const disponibles = lista.filter(c => c.estado === 'OK' || c.estado === 'DEGRADADO').length;\n  const conHttp = lista.filter(c => c.http_status !== '' && c.http_status !== null && c.http_status !== undefined)\n                       .map(c => Number(c.latencia_ms));\n  return {\n    tipo: 'servicio',\n    servicio,\n    checks: n,\n    caidas: lista.filter(c => c.estado === 'CAÍDO').length,\n    disponibilidad_pct: r1(disponibles / n * 100),\n    latencia_media_ms: conHttp.length ? r1(conHttp.reduce((a, b) => a + b, 0) / conHttp.length) : '',\n    latencia_p95_ms: p95(conHttp),\n    estado_actual: lista[n - 1].estado,\n  };\n});\n\nconst estadoGlobal = servicios.length\n  ? servicios.reduce((peor, s) => (PESO[s.estado_actual] > PESO[peor] ? s.estado_actual : peor), 'OK')\n  : 'SIN DATOS';\n\nconst porSeveridad = { critica: 0, alta: 0, media: 0, baja: 0 };\nfor (const i of incidencias) if (i.severidad in porSeveridad) porSeveridad[i.severidad]++;\nconst abiertas = incidencias.filter(i => i.estado === 'ABIERTA');\n\nconst resumen = {\n  tipo: 'resumen',\n  fecha: ahora.toFormat('yyyy-MM-dd'),\n  generado: ahora.toISO(),\n  estado_global: estadoGlobal,\n  sin_datos: servicios.length === 0,\n  total_checks: checks.length,\n  incidencias_total: incidencias.length,\n  incidencias_por_severidad: porSeveridad,\n  incidencias_abiertas: abiertas.length,\n  incidencias_vencidas: abiertas.filter(i => DateTime.fromISO(String(i.vence)) < ahora).length,\n};\n\nif (!servicios.length) {\n  servicios.push({ tipo: 'servicio', servicio: 'Sin datos en las últimas 24 h', checks: 0, caidas: 0,\n    disponibilidad_pct: '', latencia_media_ms: '', latencia_p95_ms: '', estado_actual: '' });\n}\nreturn [...servicios, resumen].map(json => ({ json }));"
+      }
+    },
+    {
+      "id": "e58858c9-5ba9-5618-8dfe-976063830610",
+      "name": "Solo servicios",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e534a69a-9e33-5fc1-9e75-bd68018e10c5",
+              "leftValue": "={{ $json.tipo === 'servicio' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "bfc4bcb3-eb2c-5a54-88dd-7903e28f78dd",
+      "name": "Columnas del CSV",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1440,
+        100
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "40d5d6ba-504e-5f59-b3af-4a7b08b0f7f2",
+              "name": "servicio",
+              "value": "={{ $json.servicio }}",
+              "type": "string"
+            },
+            {
+              "id": "0eb4e577-d5e4-5b93-a814-93e71d4e0937",
+              "name": "checks",
+              "value": "={{ $json.checks }}",
+              "type": "string"
+            },
+            {
+              "id": "b5d738b7-4c8d-5e50-a854-58cc5cc4825b",
+              "name": "caidas",
+              "value": "={{ $json.caidas }}",
+              "type": "string"
+            },
+            {
+              "id": "14782543-d95b-54c0-be84-9df1f88819dc",
+              "name": "disponibilidad_pct",
+              "value": "={{ $json.disponibilidad_pct }}",
+              "type": "string"
+            },
+            {
+              "id": "5c772c82-21e4-590f-afab-d627dbe5bc91",
+              "name": "latencia_media_ms",
+              "value": "={{ $json.latencia_media_ms }}",
+              "type": "string"
+            },
+            {
+              "id": "5b4af928-936a-5fb6-a726-7e8cf92b9d23",
+              "name": "latencia_p95_ms",
+              "value": "={{ $json.latencia_p95_ms }}",
+              "type": "string"
+            },
+            {
+              "id": "0c02d3bb-39ef-582a-9ea7-3ec3827228fd",
+              "name": "estado_actual",
+              "value": "={{ $json.estado_actual }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "6c6181c3-6bb4-5ee5-9907-eca11626cb6b",
+      "name": "Generar CSV",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        100
+      ],
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "=informe_{{ $now.toFormat('yyyy-MM-dd') }}.csv",
+          "headerRow": true
+        }
+      }
+    },
+    {
+      "id": "a9779ab0-f2a4-5a46-9bb4-0f765de14057",
+      "name": "Construir informe HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const todos = $('Calcular métricas').all().map(i => i.json);\nconst r = todos.find(x => x.tipo === 'resumen');\nconst servicios = todos.filter(x => x.tipo === 'servicio');\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst colorDisp = d => d === '' ? '#9e9e9e' : d >= 99 ? '#2e7d32' : d >= 95 ? '#ef6c00' : '#c62828';\nconst colorEstado = { OK: '#2e7d32', DEGRADADO: '#ef6c00', 'CAÍDO': '#c62828', 'SIN DATOS': '#9e9e9e' };\n\nlet tabla;\nif (r.sin_datos) {\n  tabla = '<p style=\"font-size:16px\"><b>Sin datos en las últimas 24 h.</b></p>';\n} else {\n  const filas = servicios.map(s => `<tr>\n      <td>${esc(s.servicio)}</td><td align=\"right\">${s.checks}</td><td align=\"right\">${s.caidas}</td>\n      <td align=\"right\" style=\"background:${colorDisp(s.disponibilidad_pct)};color:#fff;font-weight:bold\">${s.disponibilidad_pct} %</td>\n      <td align=\"right\">${s.latencia_media_ms}</td><td align=\"right\">${s.latencia_p95_ms}</td>\n      <td style=\"color:${colorEstado[s.estado_actual] || '#000'};font-weight:bold\">${esc(s.estado_actual)}</td></tr>`).join('');\n  tabla = `<table cellpadding=\"6\" cellspacing=\"0\" border=\"1\" style=\"border-collapse:collapse;border-color:#ccc\">\n    <tr style=\"background:#f5f5f5\"><th align=\"left\">Servicio</th><th>Checks</th><th>Caídas</th><th>Disponibilidad</th>\n    <th>Latencia media (ms)</th><th>Latencia p95 (ms)</th><th align=\"left\">Estado actual</th></tr>${filas}</table>\n    <p style=\"font-size:12px;color:#777\">Disponibilidad: verde ≥ 99 %, naranja 95-99 %, rojo &lt; 95 %. Latencias solo de checks con respuesta HTTP.</p>`;\n}\n\nconst s = r.incidencias_por_severidad;\nconst html = `<div style=\"font-family:Arial,sans-serif;font-size:14px\">\n  <h2 style=\"margin:0 0 4px\">Informe de operaciones · ${r.fecha}</h2>\n  <p>Estado global: <b style=\"color:${colorEstado[r.estado_global]}\">${r.estado_global}</b> · ventana: últimas 24 h · generado ${esc(r.generado)}</p>\n  <h3>Servicios</h3>${tabla}\n  <h3>Incidencias (últimas 24 h)</h3>\n  <ul>\n    <li>Total: <b>${r.incidencias_total}</b></li>\n    <li>Por severidad: crítica ${s.critica} · alta ${s.alta} · media ${s.media} · baja ${s.baja}</li>\n    <li>Abiertas: <b>${r.incidencias_abiertas}</b></li>\n    <li>Vencidas (abiertas con SLA superado): <b style=\"color:${r.incidencias_vencidas ? '#c62828' : 'inherit'}\">${r.incidencias_vencidas}</b></li>\n  </ul>\n  <p style=\"font-size:12px;color:#777\">UCJC Cloud Ops · CSV adjunto con una fila por servicio.</p>\n</div>`;\n\nreturn [{ json: { asunto: `Informe de operaciones – ${r.fecha} – ${r.estado_global}`, html }, binary: $input.first().binary }];"
+      }
+    },
+    {
+      "id": "682386e0-dff1-516a-8015-10b4c1fbfe3a",
+      "name": "Enviar informe",
+      "webhookId": "5d501624-5cab-423c-a9c6-839c6ae02652",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2160,
+        100
+      ],
+      "parameters": {
+        "fromEmail": "={{ $env.AVISOS_EMAIL_REMITENTE }}",
+        "toEmail": "={{ $env.AVISOS_EMAIL_DESTINO }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "attachments": "data"
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "lXnCphokqD2d8yGV",
+          "name": "P2 - SMTP Gmail"
+        }
+      }
+    },
+    {
+      "id": "4f3e1cd0-29be-533b-9372-9c59b535aed2",
+      "name": "Nota 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "content": "## Lectura\nDos ramas en paralelo, una por hoja, con Always Output Data: si una hoja está vacía el flujo sigue.",
+        "width": 480,
+        "height": 160,
+        "color": 5
+      }
+    },
+    {
+      "id": "4b60119b-a47b-5316-b48c-1d16b80078e3",
+      "name": "Nota 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        900,
+        -260
+      ],
+      "parameters": {
+        "content": "## Métricas\nPor servicio: checks, caídas, disponibilidad (OK+DEGRADADO)/checks, latencia media y p95 por rango más cercano, estado actual. Resumen de incidencias y estado global = peor estado actual.",
+        "width": 520,
+        "height": 200,
+        "color": 4
+      }
+    },
+    {
+      "id": "b78cb8eb-e8a0-56cc-bbe4-a8a8408756ef",
+      "name": "Nota 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        300
+      ],
+      "parameters": {
+        "content": "## Sin datos\nSi no hay checks en 24 h se envía igual, con «Sin datos en las últimas 24 h» y estado SIN DATOS.",
+        "width": 440,
+        "height": 140,
+        "color": 6
+      }
+    }
+  ],
+  "connections": {
+    "Cada día a las 08:00": {
+      "main": [
+        [
+          {
+            "node": "Leer checks",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leer incidencias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Leer checks",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leer incidencias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer checks": {
+      "main": [
+        [
+          {
+            "node": "Checks últimas 24 h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer incidencias": {
+      "main": [
+        [
+          {
+            "node": "Incidencias últimas 24 h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checks últimas 24 h": {
+      "main": [
+        [
+          {
+            "node": "Unir datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incidencias últimas 24 h": {
+      "main": [
+        [
+          {
+            "node": "Unir datos",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Unir datos": {
+      "main": [
+        [
+          {
+            "node": "Calcular métricas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular métricas": {
+      "main": [
+        [
+          {
+            "node": "Solo servicios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo servicios": {
+      "main": [
+        [
+          {
+            "node": "Columnas del CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Columnas del CSV": {
+      "main": [
+        [
+          {
+            "node": "Generar CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar CSV": {
+      "main": [
+        [
+          {
+            "node": "Construir informe HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construir informe HTML": {
+      "main": [
+        [
+          {
+            "node": "Enviar informe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "p2ManejadorErr05"
+  },
+  "active": false,
+  "pinData": {}
+}

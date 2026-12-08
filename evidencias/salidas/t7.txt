@@ -1,0 +1,11 @@
+HTTP/1.1 422 Unprocessable Entity
+Content-Security-Policy: sandbox allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-scripts allow-top-navigation-by-user-activation allow-top-navigation-to-custom-protocols
+Content-Type: application/json; charset=utf-8
+Content-Length: 77
+ETag: W/"4d-njbzY808uhYO4Gnopiy9vYCJ9Fw"
+Vary: Accept-Encoding
+Date: Tue, 08 Dec 2026 17:09:22 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"ok":false,"errores":["reportado_por: no existe ningún usuario con id 99"]}

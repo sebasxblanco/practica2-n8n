@@ -1,0 +1,11 @@
+HTTP/1.1 400 Bad Request
+Content-Security-Policy: sandbox allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-scripts allow-top-navigation-by-user-activation allow-top-navigation-to-custom-protocols
+Content-Type: application/json; charset=utf-8
+Content-Length: 151
+ETag: W/"97-tCoTU69KJ7eV7NVn46+aOJbjlbc"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 13:54:58 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"ok":false,"errores":["severidad: debe ser una de critica, alta, media, baja (recibido: \"urgente\")","descripcion: texto de al menos 10 caracteres"]}
